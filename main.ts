@@ -6,9 +6,8 @@
 // the summary the judge reads, with the vendored make.fun library.
 //
 // The dashboard is a static page, no framework and no network: dashboard/index.html, dashboard/app.css
-// and dashboard/app.js read /output/data.js, which this program writes from the same board. A starting
-// point, not a winner: it covers the watchlist, states the model and gives every protocol a farm plan.
-// Change the model, the page or the plan; keep the gate's shape.
+// and dashboard/app.js read /output/data.js, which this program writes from the same board. The page reports model validation
+// and shows each ranked protocol’s farm plan.
 //
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
@@ -16,7 +15,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
+import { boardCheck, boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -52,11 +51,15 @@ if (issue !== null) {
 
 mkdirSync(out, { recursive: true });
 // board.json keeps the gate's `rows` and carries the model's own statement beside them (extra keys are allowed).
-writeFileSync(
-  join(out, 'board.json'),
-  `${JSON.stringify({ as_of: radar.as_of, model_version: radar.model_version, methodology: radar.methodology, peers: radar.peers, rows: board })}\n`,
-);
-writeFileSync(join(out, 'data.js'), dataScript(radar));
+const boardDocument = {
+  as_of: radar.as_of, model_version: radar.model_version, methodology: radar.methodology,
+  value: radar.value, odds: radar.odds, accounting: radar.accounting,
+  lane_manifest: radar.lane_manifest, set_aside: radar.set_aside,
+  snapshot_size: radar.snapshot_size, farm_assumptions: radar.farm_assumptions,
+  check: boardCheck(board, snapshot.watchlist), rows: board,
+};
+writeFileSync(join(out, 'board.json'), `${JSON.stringify(boardDocument)}\n`);
+writeFileSync(join(out, 'data.js'), dataScript({ ...radar, board_check: boardDocument.check }));
 
 /** Copy one directory's regular files into `to`, skipping names that start with a dot. */
 function copyFiles(from: string, to: string): string[] {
@@ -90,6 +93,6 @@ for (const name of shots) {
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
 
 process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside)\n` +
+  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.live.length} eligible token records)\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (3 files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );
